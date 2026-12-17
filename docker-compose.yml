@@ -1,0 +1,87 @@
+services:
+  postgres:
+    image: pgvector/pgvector:pg16
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-gateway}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-gateway}
+      POSTGRES_DB: gateway
+    ports: ["5432:5432"]
+    volumes: [pg-data:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER}"]
+      interval: 2s
+      retries: 30
+
+  redis:
+    image: redis:7.4-alpine
+    command: ["redis-server", "--maxmemory", "512mb", "--maxmemory-policy", "allkeys-lru"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 2s
+      retries: 30
+
+  # Two fake providers with different latency, so routing and fallback can be seen.
+  mock-fast:
+    build: .
+    command: ["uvicorn", "mockllm.app:app", "--host", "0.0.0.0", "--port", "8000"]
+    environment:
+      MOCK_NAME: mock-fast
+      MOCK_LATENCY_MS: ${MOCK_FAST_LATENCY_MS:-300}
+    ports: ["9001:8000"]
+
+  mock-smart:
+    build: .
+    command: ["uvicorn", "mockllm.app:app", "--host", "0.0.0.0", "--port", "8000"]
+    environment:
+      MOCK_NAME: mock-smart
+      MOCK_LATENCY_MS: ${MOCK_SMART_LATENCY_MS:-800}
+    ports: ["9002:8000"]
+
+  gateway:
+    build: .
+    ports: ["8000:8000"]
+    environment:
+      GATEWAY_CONFIG_PATH: /srv/${GATEWAY_CONFIG_FILE:-providers.yaml}
+      GATEWAY_REDIS_URL: redis://redis:6379/0
+      GATEWAY_DATABASE_URL: postgresql://${POSTGRES_USER:-gateway}:${POSTGRES_PASSWORD:-gateway}@postgres:5432/gateway
+      GATEWAY_BOOTSTRAP_API_KEY: ${GATEWAY_BOOTSTRAP_API_KEY:-dev-key-change-me}
+      GATEWAY_DEFAULT_RPM: ${GATEWAY_DEFAULT_RPM:-60000}
+      WEB_CONCURRENCY: ${WEB_CONCURRENCY:-2}
+      PROMETHEUS_MULTIPROC_DIR: /tmp/prometheus
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      DEEPSEEK_API_KEY: ${DEEPSEEK_API_KEY:-}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+    depends_on:
+      postgres: {condition: service_healthy}
+      redis: {condition: service_healthy}
+      mock-fast: {condition: service_started}
+      mock-smart: {condition: service_started}
+    restart: unless-stopped
+
+  prometheus:
+    image: prom/prometheus:v2.55.1
+    ports: ["9090:9090"]
+    volumes:
+      - ./deploy/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+
+  grafana:
+    image: grafana/grafana:11.3.1
+    ports: ["3000:3000"]
+    environment:
+      GF_AUTH_ANONYMOUS_ENABLED: "true"
+      GF_AUTH_ANONYMOUS_ORG_ROLE: Viewer
+    volumes:
+      - ./deploy/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./deploy/grafana/dashboards:/var/lib/grafana/dashboards:ro
+    depends_on: [prometheus]
+
+  k6:
+    image: grafana/k6:0.55.0
+    profiles: ["bench"]
+    volumes:
+      - ./loadtest:/scripts:ro
+      - ./results:/results
+    depends_on: [gateway]
+
+volumes:
+  pg-data:
