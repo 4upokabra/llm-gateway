@@ -1,0 +1,37 @@
+# Providers, public models and routing. Used by docker compose and CI:
+# two mock providers, so everything runs without API keys.
+# For real providers see providers.example.yaml.
+
+providers:
+  mock-fast:
+    base_url: http://mock-fast:8000/v1
+    timeout: 3
+  mock-smart:
+    base_url: http://mock-smart:8000/v1
+    timeout: 10
+
+# Public model name -> fallback chain, tried in order.
+models:
+  cheap:
+    - {provider: mock-fast, model: mock-small}
+    - {provider: mock-smart, model: mock-large}
+  strong:
+    - {provider: mock-smart, model: mock-large}
+    - {provider: mock-fast, model: mock-small}
+
+# model: "auto"
+auto:
+  cheap: cheap
+  strong: strong
+  short_prompt_tokens: 400
+  complex_keywords: [код, code, sql, докажи, проанализируй, analyze, сравни, compare, пошагово, step by step]
+
+embeddings:
+  provider: mock-fast
+  model: mock-embed
+  dim: 384
+
+# USD per 1M tokens, for the cost metric. Mock prices mirror a small and a large model.
+prices:
+  mock-small: {input: 0.15, output: 0.60}
+  mock-large: {input: 2.50, output: 10.00}

@@ -1,0 +1,51 @@
+# Real providers. All of them speak the OpenAI Chat Completions API.
+# A provider whose api_key_env is not set in the environment is disabled and
+# dropped from the chains, so one file works with any subset of keys.
+#
+#   cp providers.example.yaml providers.yaml
+#   export OPENAI_API_KEY=... DEEPSEEK_API_KEY=... GEMINI_API_KEY=...
+
+providers:
+  openai:
+    base_url: https://api.openai.com/v1
+    api_key_env: OPENAI_API_KEY
+    timeout: 60
+  deepseek:
+    base_url: https://api.deepseek.com/v1
+    api_key_env: DEEPSEEK_API_KEY
+    timeout: 60
+  gemini:
+    # Gemini's OpenAI-compatible endpoint
+    base_url: https://generativelanguage.googleapis.com/v1beta/openai
+    api_key_env: GEMINI_API_KEY
+    timeout: 60
+
+models:
+  cheap:
+    - {provider: deepseek, model: deepseek-chat}
+    - {provider: gemini, model: gemini-2.0-flash}
+    - {provider: openai, model: gpt-4o-mini}
+  strong:
+    - {provider: openai, model: gpt-4o}
+    - {provider: deepseek, model: deepseek-reasoner}
+    - {provider: gemini, model: gemini-2.5-pro}
+
+auto:
+  cheap: cheap
+  strong: strong
+  short_prompt_tokens: 400
+  complex_keywords: [код, code, sql, докажи, проанализируй, analyze, сравни, compare, пошагово, step by step]
+
+embeddings:
+  provider: openai
+  model: text-embedding-3-small
+  dim: 1536
+
+# Check current prices on the providers' pages before trusting the cost metric.
+prices:
+  gpt-4o-mini: {input: 0.15, output: 0.60}
+  gpt-4o: {input: 2.50, output: 10.00}
+  deepseek-chat: {input: 0.27, output: 1.10}
+  deepseek-reasoner: {input: 0.55, output: 2.19}
+  gemini-2.0-flash: {input: 0.10, output: 0.40}
+  gemini-2.5-pro: {input: 1.25, output: 10.00}

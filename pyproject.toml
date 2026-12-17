@@ -1,0 +1,66 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "llm-gateway"
+version = "0.1.0"
+description = "OpenAI-compatible LLM gateway: routing, fallback, circuit breaker, cache, RAG on pgvector"
+readme = "README.md"
+requires-python = ">=3.12"
+dependencies = [
+    "fastapi==0.115.6",
+    "uvicorn[standard]==0.34.0",
+    "uvicorn-worker==0.3.0",
+    "gunicorn==23.0.0",
+    "pydantic==2.10.4",
+    "pydantic-settings==2.7.1",
+    "httpx==0.28.1",
+    "redis==5.2.1",
+    "asyncpg==0.30.0",
+    "pgvector==0.3.6",
+    "numpy==2.2.1",
+    "orjson==3.10.13",
+    "pyyaml==6.0.2",
+    "pypdf==5.1.0",
+    "python-multipart==0.0.20",
+    "prometheus-client==0.21.1",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest==8.3.4",
+    "pytest-asyncio==0.25.2",
+    "fakeredis[lua]==2.26.2",
+    "respx==0.22.0",
+    "ruff==0.8.6",
+    "mypy==1.14.1",
+    "types-PyYAML==6.0.12.20241230",
+]
+# Semantic embeddings for the RAG evaluation, without an API key.
+eval = ["fastembed==0.5.0"]
+
+[tool.hatch.build.targets.wheel]
+packages = ["gateway", "mockllm"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "ASYNC", "SIM", "RUF", "PT"]
+ignore = ["RUF001", "RUF002", "RUF003"]
+
+[tool.mypy]
+python_version = "3.12"
+strict = true
+plugins = ["pydantic.mypy"]
+
+[[tool.mypy.overrides]]
+module = ["asyncpg.*", "pgvector.*", "pypdf.*", "fastembed.*"]
+ignore_missing_imports = true
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+markers = ["integration: needs Postgres with pgvector (DATABASE_URL)"]
