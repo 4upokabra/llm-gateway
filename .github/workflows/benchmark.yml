@@ -1,0 +1,35 @@
+name: Benchmark
+
+on:
+  workflow_dispatch:
+
+jobs:
+  bench:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install matplotlib==3.9.3
+      - name: Start the stack
+        run: |
+          cp .env.example .env
+          docker compose up -d --build
+      - name: Run scenarios
+        run: ./scripts/bench.sh
+      - name: Report
+        run: |
+          python scripts/report.py results
+          cat results/report.md >> "$GITHUB_STEP_SUMMARY"
+      - if: failure()
+        run: docker compose logs --tail=200
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: benchmark-results
+          path: |
+            results/*.json
+            results/*.png
+            results/*.md
