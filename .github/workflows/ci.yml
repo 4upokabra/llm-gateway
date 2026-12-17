@@ -44,3 +44,26 @@ jobs:
           cache: pip
       - run: pip install -e ".[dev]"
       - run: pytest -v
+
+  docker:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker compose config --quiet
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/build-push-action@v6
+        with:
+          context: .
+          push: false
+          tags: llm-gateway:ci
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+      - name: Smoke test the compose stack
+        run: |
+          docker compose up -d --build gateway
+          for i in $(seq 1 60); do curl -sf localhost:8000/readyz && break; sleep 2; done
+          curl -sf localhost:8000/v1/chat/completions \
+            -H "Authorization: Bearer dev-key-change-me" -H "Content-Type: application/json" \
+            -d '{"model": "auto", "messages": [{"role": "user", "content": "ping"}]}'
+      - if: failure()
+        run: docker compose logs --tail=100
